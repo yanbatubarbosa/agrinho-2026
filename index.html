@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eco-Man: Labirinto Sustentável</title>
+    <style>
+        :root {
+            --bg-color: #111;
+            --wall-color: #2e7d32; 
+            --path-color: #3e2723; 
+            --power-color: #ffd600;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        header h1 { margin: 0; font-size: 1.8rem; color: #4caf50; }
+
+        #hud {
+            display: flex;
+            justify-content: space-between;
+            width: 440px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+            background: rgba(255,255,255,0.05);
+            padding: 8px 15px;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(11, 40px);
+            grid-template-rows: repeat(11, 40px);
+            border: 4px solid var(--wall-color);
+            background: var(--path-color);
+        }
+
+        .cell {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            box-sizing: border-box;
+        }
+
+        .wall {
+            background-color: var(--wall-color);
+            border: 1px solid #1b5e20;
+        }
+
+        .dot::after {
+            content: '•';
+            color: #ffcc80;
+            font-size: 1.8rem;
+        }
+
+        .scared {
+            background-color: rgba(0, 229, 255, 0.3);
+            border-radius: 50%;
+            animation: blink 0.5s infinite alternate;
+        }
+
+        @keyframes blink {
+            from { transform: scale(1); }
+            to { transform: scale(0.85); }
+        }
+
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 440px;
+            height: 440px;
+            background: rgba(0, 0, 0, 0.95);
+            border: 4px solid #4caf50;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+            z-index: 20;
+        }
+
+        .screen h2 { color: #81c784; margin-top: 0; }
+        .screen p { font-size: 0.95rem; line-height: 1.4; color: #cfd8dc; }
+
+        .btn {
+            background: #2e7d32;
+            color: white;
+            border: none;
+            padding: 10px 25px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        .btn:hover { background: #1b5e20; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Eco-Man: Labirinto Sustentável</h1>
+    </header>
+
+    <div id="hud">
+        <div>Safra: <span id="score">0</span></div>
+        <div>Vidas: <span id="lives">3</span></div>
+    </div>
+
+    <div style="position: relative; width: 440px; height: 440px;">
+        <div id="grid"></div>
+
+        <div id="start-screen" class="screen">
+            <h2>Missão Labirinto</h2>
+            <p>Pilote o caminhão coletando os grãos do campo. Evite as ameaças ecológicas!</p>
+            <p style="background: rgba(255,255,255,0.05); padding: 8px; border-radius: 4px; font-size: 0.85rem;">
+                <strong>Controles:</strong><br>
+                Use as <strong>Setas do Teclado</strong> ou as teclas <strong>W, A, S, D</strong>.<br>
+                Colete a ☀️ para poder neutralizar os poluidores!
+            </p>
+            <button class="btn" onclick="startGame()">Iniciar Jogo</button>
+        </div>
+
+        <div id="game-over-screen" class="screen hidden">
+            <h2 id="over-title">Fim de Jogo</h2>
+            <p id="over-msg"></p>
+            <h3>Pontuação Final: <span id="final-score">0</span></h3>
+            <button class="btn" onclick="startGame()">Jogar de Novo</button>
+        </div>
+    </div>
+
+    <script>
+        // Força o navegador a focar na janela para capturar o teclado imediatamente
+        window.focus();
+
+        const map = [
+            [1,1,1,1,1,1,1,1,1,1,1],
+            [1,2,0,0,0,1,0,0,0,2,1],
+            [1,0,1,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,3,0,0,0,0,1], 
+            [1,0,1,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,0,1],
+            [1,2,0,0,0,1,0,0,0,2,1],
+            [1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        const width = 11;
+        const grid = document.getElementById('grid');
+        let cells = [];
+
+        let ecoManIndex = 93; 
+        let score = 0;
+        let lives = 3;
+        let isGameActive = false;
+        let powerMode = false;
+        let powerTimeout;
+
+        let ghosts = [
+            { id: 0, emoji: '🔥', index: 60, currentIdx: 60 }, 
+            { id: 1, emoji: '🐛', index: 60, currentIdx: 60 }, 
+            { id: 2, emoji: '💨', index: 60, currentIdx: 60 }  
+        ];
+
+        let gameInterval;
+
+        function createBoard() {
+            grid.innerHTML = '';
+            cells = [];
+            for (let i = 0; i < map.flat().length; i++) {
+                const cell = document.createElement('div');
+                cell.classList.add('cell');
+                const val = map.flat()[i];
+                
+                if (val === 1) cell.classList.add('wall');
+                if (val === 0) cell.classList.add('dot');
+                if (val === 2) cell.textContent = '☀️'; 
+
+                grid.appendChild(cell);
+                cells.push(cell);
+            }
+        }
+
+        // Inicializa o tabuleiro visual de fundo
+        createBoard();
+
+        function startGame() {
+            window.focus(); // Garante o foco no clique do botão
+            score = 0;
+            lives = 3;
+            powerMode = false;
+            document.getElementById('score').textContent = score;
+            document.getElementById('lives').textContent = lives;
+            
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+            
+            createBoard();
+            
+            ecoManIndex = 93;
+            ghosts[0].currentIdx = 58;
+            ghosts[1].currentIdx = 60;
+            ghosts[2].currentIdx = 62;
+
+            cells[ecoManIndex].textContent = '🚜';
+            ghosts.forEach(g => cells[g.currentIdx].textContent = g.emoji);
+
+            isGameActive = true;
+            
+            // Remove ouvintes antigos para evitar duplicidade de comandos
+            window.removeEventListener('keydown', handleMovement);
+            window.addEventListener('keydown', handleMovement);
+            
+            clearInterval(gameInterval);
+            gameInterval = setInterval(updateGame, 400); 
+        }
+
+        function handleMovement(e) {
+            if (!isGameActive) return;
+            
+            let nextIndex = ecoManIndex;
+
+            // Evita que a página role ao pressionar as setas
+            if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].indexOf(e.code) > -1) {
+                e.preventDefault();
+            }
+
+            // Uso do e.code garante funcionamento independente de CapsLock ou idioma do teclado
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') nextIndex -= 1;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') nextIndex += 1;
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') nextIndex -= width;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') nextIndex += width;
+
+            if (!cells[nextIndex].classList.contains('wall')) {
+                cells[ecoManIndex].textContent = ''; // Limpa posição antiga
+                ecoManIndex = nextIndex;
+            }
+
+            if (cells[ecoManIndex].classList.contains('dot')) {
+                cells[ecoManIndex].classList.remove('dot');
+                score += 10;
+                document.getElementById('score').textContent = score;
+            } 
+            else if (cells[ecoManIndex].textContent === '☀️') {
+                triggerPowerMode();
+            }
+
+            checkCollisions();
+            cells[ecoManIndex].textContent = '🚜';
+        }
+
+        function triggerPowerMode() {
+            powerMode = true;
+            clearTimeout(powerTimeout);
+            
+            ghosts.forEach(g => {
+                cells[g.currentIdx].classList.add('scared');
+            });
+
+            powerTimeout = setTimeout(() => {
+                powerMode = false;
+                ghosts.forEach(g => {
+                    cells[g.currentIdx].classList.remove('scared');
+                });
+            }, 7000);
+        }
+
+        function updateGame() {
+            if (!isGameActive) return;
+
+            ghosts.forEach(ghost => {
+                if (cells[ghost.currentIdx].textContent === ghost.emoji || powerMode) {
+                    cells[ghost.currentIdx].textContent = '';
+                }
+
+                const directions = [-1, 1, -width, width];
+                let validMoves = directions.filter(dir => !cells[ghost.currentIdx + dir].classList.contains('wall'));
+                
+                let randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+                ghost.currentIdx += randomMove;
+            });
+
+            checkCollisions();
+            
+            ghosts.forEach(ghost => {
+                if (!isGameActive) return;
+                cells[ghost.currentIdx].textContent = ghost.emoji;
+            });
+
+            // Condição de Vitória (se todas as bolinhas sumiram)
+            if (!cells.some(cell => cell.classList.contains('dot'))) {
+                endGame(true);
+            }
+        }
+
+        function checkCollisions() {
+            ghosts.forEach(ghost => {
+                if (ghost.currentIdx === ecoManIndex) {
+                    if (powerMode) {
+                        score += 100;
+                        document.getElementById('score').textContent = score;
+                        cells[ghost.currentIdx].classList.remove('scared');
+                        ghost.currentIdx = 60; 
+                    } else {
+                        lives--;
+                        document.getElementById('lives').textContent = lives;
+                        cells[ecoManIndex].textContent = '';
+                        ecoManIndex = 93; 
+                        
+                        if (lives <= 0) {
+                            endGame(false);
+                        }
+                    }
+                }
+            });
+        }
+
+        function endGame(isVictory) {
+            isGameActive = false;
+            clearInterval(gameInterval);
+            
+            document.getElementById('final-score').textContent = score;
+            const title = document.getElementById('over-title');
+            const msg = document.getElementById('over-msg');
+
+            if (isVictory) {
+                title.textContent = "Vitória Sustentável! 🌾";
+                msg.textContent = "Excelente! Você limpou o campo e garantiu uma colheita produtiva e em equilíbrio com o meio ambiente!";
+            } else {
+                title.textContent = "Lavoura Degradada 🏜️";
+                msg.textContent = "As ameaças venceram. Planeje melhor os movimentos do trator para balancear produção e ecologia.";
+            }
+
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
